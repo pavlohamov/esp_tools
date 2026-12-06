@@ -28,11 +28,12 @@ enum {
 	STT_RELEASED,
 	STT_PRESSED,
 	STT_REPEATED,
+	STT_PENDING_RELEASE,
 };
 
 class Buttons::Button {
 public:
-	Button(gpio_num_t gpio, bool actlo, int btn, onButtonEvt cb, void *arg): _gpio(gpio), _actlo(actlo), _signal(btn), _cb(cb), _arg(arg), _state(STT_RELEASED), _pressedAt(0) {
+	Button(gpio_num_t gpio, bool actlo, int btn, onButtonEvt cb): _gpio(gpio), _actlo(actlo), _signal(btn), _cb(cb), _state(STT_RELEASED), _pressedAt(0) {
 
 		const esp_timer_create_args_t initer = {
 			.callback = onTout,
@@ -56,6 +57,10 @@ public:
 			ESP_ERROR_CHECK(gpio_isr_handler_add(_gpio, onButtonCb, this));
 		}
 		ESP_ERROR_CHECK(gpio_intr_enable(_gpio));
+		if (gpio_get_level(_gpio) ^ _actlo) {
+			esp_timer_stop(_tim);
+			ESP_ERROR_CHECK(esp_timer_start_once(_tim, TOUT_DEBOUNCE_US));
+		}
 	}
 
 	virtual ~Button() {
@@ -66,14 +71,13 @@ public:
 private:
 	void inline callback(int evt) {
 		if (_cb)
-			_cb(_signal, evt, _arg);
+			_cb(_signal, evt);
 	}
 private:
 	const gpio_num_t _gpio;
 	const bool _actlo;
 	const int _signal;
 	const onButtonEvt _cb;
-	void *const _arg;
 	int _state;
 	esp_timer_handle_t _tim;
 	int64_t _pressedAt;
@@ -88,11 +92,15 @@ public:
 		} else {
 			esp_timer_stop(b->_tim);
 			int was = b->_state;
-			b->_state = STT_RELEASED;
 			b->_pressedAt = 0;
 			b->_releasedAt = esp_timer_get_time() / 1000UL;
-			if (was)
-				b->callback(RELEASE);
+			if (was) {
+				b->_state = STT_PENDING_RELEASE;
+				ESP_ERROR_CHECK(esp_timer_start_once(b->_tim, 1000UL));
+				// callback can't be called form isr context
+			} else {
+				b->_state = STT_RELEASED;
+			}
 		}
 	}
 
@@ -116,6 +124,10 @@ public:
 			case STT_REPEATED:
 				b->callback(REPEAT);
 				break;
+			case STT_PENDING_RELEASE:
+				b->_state = STT_RELEASED;
+				b->callback(RELEASE);
+				break;
 		}
 	}
 
@@ -130,8 +142,8 @@ public:
 	}
 };
 
-std::shared_ptr<Button> Wrapper::add(int gpio, bool actlo, int signal, onButtonEvt cb, void *arg) {
-	auto b = std::make_shared<Button>((gpio_num_t)gpio, actlo, signal, cb, arg);
+std::shared_ptr<Button> Wrapper::add(int gpio, bool actlo, int signal, onButtonEvt cb) {
+	auto b = std::make_shared<Button>((gpio_num_t)gpio, actlo, signal, cb);
 	if (!b) {
 		ESP_LOGE(TAG, "No MEM!");
 		return NULL;
