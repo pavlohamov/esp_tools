@@ -32,7 +32,7 @@ private:
 	friend class Singleton<Wrapper>;
 public:
 
-	std::shared_ptr<Button> add(int gpio, bool actlo, int signal, onButtonEvt cb);
+	std::shared_ptr<Button> add(int gpio, bool actlo, int signal, onButtonEvt cb, bool noDebounce = false);
 	bool del(std::shared_ptr<Button>& b);
 
 //   0 - released

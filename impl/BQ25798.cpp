@@ -46,6 +46,13 @@ bool BQ25798::setBit(int regaddr, int bitoffset, bool bv, const char *calle) {
 	return !write_(addr_, regaddr, &val, 1);
 }
 
+bool BQ25798::readRegs(uint8_t regaddr, uint8_t* buf, size_t len) {
+	const int rv = read_(addr_, regaddr, buf, len);
+	if (rv)
+		ESP_LOGE(TAG, "%s 0x%02X/%u failed %d", __FUNCTION__, regaddr, (unsigned)len, rv);
+	return !rv;
+}
+
 int BQ25798::readReg(uint8_t regaddr) {
 	uint8_t val = 0;
 	int rv = read_(addr_, regaddr, &val, sizeof(val));
@@ -61,7 +68,7 @@ bool BQ25798::getAdcState(bool& on) {
 	return getBit(BQ25798_REG_ADC_CONTROL, 7, on, __FUNCTION__);
 }
 bool BQ25798::setAdcState(bool on) {
-	uint8_t val = on ? 0x88 : 0;
+	uint8_t val = on ? 0x80 : 0;
 	return !write_(addr_, BQ25798_REG_ADC_CONTROL, &val, 1);
 }
 
@@ -684,10 +691,10 @@ bool BQ25798::setShipFET10sDelay(bool enable) {
 	return setBit(BQ25798_REG_CHARGER_CONTROL_2, 7, enable, __FUNCTION__);
 }
 
-bool BQ25798::getACenable(bool& enable) {
+bool BQ25798::getACDRVdisable(bool& enable) {
 	return getBit(BQ25798_REG_CHARGER_CONTROL_3, 7, enable, __FUNCTION__);
 }
-bool BQ25798::setACenable(bool enable) {
+bool BQ25798::setACDRVdisable(bool enable) {
 	return setBit(BQ25798_REG_CHARGER_CONTROL_3, 7, enable, __FUNCTION__);
 }
 
@@ -702,7 +709,7 @@ bool BQ25798::getOTGPFM(bool& enable) {
 	return getBit(BQ25798_REG_CHARGER_CONTROL_3, 5, enable, __FUNCTION__);
 }
 bool BQ25798::setOTGPFM(bool enable) {
-	return getBit(BQ25798_REG_CHARGER_CONTROL_3, 5, enable, __FUNCTION__);
+	return setBit(BQ25798_REG_CHARGER_CONTROL_3, 5, enable, __FUNCTION__);
 }
 
 bool BQ25798::getForwardPFM(bool& enable) {
@@ -813,11 +820,12 @@ bool BQ25798::setShipFETpresent(bool enable) {
 	return setBit(BQ25798_REG_CHARGER_CONTROL_5, 7, enable, __FUNCTION__);
 }
 
+// EN_IBAT is REG14 bit 5 (bit 6 is reserved). Reset by watchdog and REG_RST
 bool BQ25798::getBatDischargeSenseEnable(bool& enable) {
-	return getBit(BQ25798_REG_CHARGER_CONTROL_5, 6, enable, __FUNCTION__);
+	return getBit(BQ25798_REG_CHARGER_CONTROL_5, 5, enable, __FUNCTION__);
 }
 bool BQ25798::setBatDischargeSenseEnable(bool enable) {
-	return setBit(BQ25798_REG_CHARGER_CONTROL_5, 6, enable, __FUNCTION__);
+	return setBit(BQ25798_REG_CHARGER_CONTROL_5, 5, enable, __FUNCTION__);
 }
 
 bool BQ25798::getBatDischargeA(bq25798_ibat_reg_t& current) {
@@ -859,7 +867,7 @@ bool BQ25798::getBatDischargeOCPenable(bool& enable) {
 	return getBit(BQ25798_REG_CHARGER_CONTROL_5, 0, enable, __FUNCTION__);
 }
 bool BQ25798::setBatDischargeOCPenable(bool enable) {
-	return getBit(BQ25798_REG_CHARGER_CONTROL_5, 0, enable, __FUNCTION__);
+	return setBit(BQ25798_REG_CHARGER_CONTROL_5, 0, enable, __FUNCTION__);
 }
 
 bool BQ25798::getVINDPM_VOCpercent(bq25798_voc_pct_t& percentage) {
@@ -874,13 +882,13 @@ bool BQ25798::getVINDPM_VOCpercent(bq25798_voc_pct_t& percentage) {
 }
 bool BQ25798::setVINDPM_VOCpercent(bq25798_voc_pct_t percentage) {
 	uint8_t val = 0;
-	int rv = read_(addr_, BQ25798_REG_CHARGER_CONTROL_5, &val, sizeof(val));
+	int rv = read_(addr_, BQ25798_REG_MPPT_CONTROL, &val, sizeof(val));
 	if (rv) {
 		ESP_LOGE(TAG, "%s failed %d", __FUNCTION__, rv);
 		return false;
 	}
 	val = (val & 0x1F) | (percentage << 5);
-	return !write_(addr_, BQ25798_REG_CHARGER_CONTROL_5, &val, 1);
+	return !write_(addr_, BQ25798_REG_MPPT_CONTROL, &val, 1);
 }
 
 bool BQ25798::getVOCdelay(bq25798_voc_dly_t& delay) {

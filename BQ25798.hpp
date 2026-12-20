@@ -47,6 +47,7 @@ private:
 public:
 
 	int readReg(uint8_t regaddr);
+	bool readRegs(uint8_t regaddr, uint8_t* buf, size_t len); // one burst, no tearing of 16-bit values
 
 	bool getAdcState(bool& on);
 	bool setAdcState(bool on);
@@ -175,8 +176,8 @@ public:
 	bool getShipFET10sDelay(bool& enable);
 	bool setShipFET10sDelay(bool enable);
 
-	bool getACenable(bool& enable);
-	bool setACenable(bool enable);
+	bool getACDRVdisable(bool& enable);
+	bool setACDRVdisable(bool enable);
 
 	bool getOTGenable(bool& enable);
 	bool setOTGenable(bool enable);

@@ -12,6 +12,7 @@
 
 #include "esp_timer.h"
 #include "driver/gpio.h"
+#include "GpioIsr.hpp"
 
 #include "esp_log.h"
 static const char *TAG = "Buttons";
@@ -33,7 +34,8 @@ enum {
 
 class Buttons::Button {
 public:
-	Button(gpio_num_t gpio, bool actlo, int btn, onButtonEvt cb): _gpio(gpio), _actlo(actlo), _signal(btn), _cb(cb), _state(STT_RELEASED), _pressedAt(0) {
+	Button(gpio_num_t gpio, bool actlo, int btn, onButtonEvt cb, bool noDebounce):
+	_gpio(gpio), _actlo(actlo), _signal(btn), _cb(cb), _state(STT_RELEASED), _pressedAt(0), noDebounce_(noDebounce) {
 
 		const esp_timer_create_args_t initer = {
 			.callback = onTout,
@@ -52,10 +54,8 @@ public:
 			.intr_type = GPIO_INTR_ANYEDGE,
 		};
 		ESP_ERROR_CHECK(gpio_config(&cfg));
-		if (gpio_isr_handler_add(_gpio, onButtonCb, this)) {
-			ESP_ERROR_CHECK(gpio_install_isr_service(0));
-			ESP_ERROR_CHECK(gpio_isr_handler_add(_gpio, onButtonCb, this));
-		}
+		ESP_ERROR_CHECK(gpio_isr_service_ensure());
+		ESP_ERROR_CHECK(gpio_isr_handler_add(_gpio, onButtonCb, this));
 		ESP_ERROR_CHECK(gpio_intr_enable(_gpio));
 		if (gpio_get_level(_gpio) ^ _actlo) {
 			esp_timer_stop(_tim);
@@ -78,6 +78,7 @@ private:
 	const bool _actlo;
 	const int _signal;
 	const onButtonEvt _cb;
+	const bool noDebounce_;
 	int _state;
 	esp_timer_handle_t _tim;
 	int64_t _pressedAt;
@@ -88,13 +89,19 @@ public:
 		Button *b = static_cast<Button*>(arg);
 		if (gpio_get_level(b->_gpio) ^ b->_actlo) {
 			esp_timer_stop(b->_tim);
-			ESP_ERROR_CHECK(esp_timer_start_once(b->_tim, TOUT_DEBOUNCE_US));
+			if (b->noDebounce_) {
+				onTout(b);
+			} else {
+				ESP_ERROR_CHECK(esp_timer_start_once(b->_tim, TOUT_DEBOUNCE_US));
+			}
 		} else {
 			esp_timer_stop(b->_tim);
 			int was = b->_state;
 			b->_pressedAt = 0;
 			b->_releasedAt = esp_timer_get_time() / 1000UL;
-			if (was) {
+			if (b->noDebounce_) {
+				onTout(b);
+			} else if (was) {
 				b->_state = STT_PENDING_RELEASE;
 				ESP_ERROR_CHECK(esp_timer_start_once(b->_tim, 1000UL));
 				// callback can't be called form isr context
@@ -142,8 +149,8 @@ public:
 	}
 };
 
-std::shared_ptr<Button> Wrapper::add(int gpio, bool actlo, int signal, onButtonEvt cb) {
-	auto b = std::make_shared<Button>((gpio_num_t)gpio, actlo, signal, cb);
+std::shared_ptr<Button> Wrapper::add(int gpio, bool actlo, int signal, onButtonEvt cb, bool noDebounce) {
+	auto b = std::make_shared<Button>((gpio_num_t)gpio, actlo, signal, cb, noDebounce);
 	if (!b) {
 		ESP_LOGE(TAG, "No MEM!");
 		return NULL;
