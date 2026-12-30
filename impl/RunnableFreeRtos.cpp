@@ -24,6 +24,14 @@
 #define STACK_FLAGS (MALLOC_CAP_DEFAULT | MALLOC_CAP_8BIT)
 #endif
 
+// xTaskCreateStatic() asserts on a stack in PSRAM unless it is allowed (default: n on ESP32, y on others).
+// The second name is the one used by older IDF
+#if defined(CONFIG_FREERTOS_TASK_CREATE_ALLOW_EXT_MEM) || defined(CONFIG_SPIRAM_ALLOW_STACK_EXTERNAL_MEMORY)
+#define STACK_CAPS_DEFAULT MALLOC_CAP_DEFAULT
+#else
+#define STACK_CAPS_DEFAULT MALLOC_CAP_INTERNAL
+#endif
+
 
 class Runnable::Impl {
 public:
@@ -48,7 +56,7 @@ public:
 		cleanup();
 
 		stack_ = (StackType_t*)heap_caps_aligned_calloc(std::alignment_of<uint64_t>::value, 1, stack_size,
-				MALLOC_CAP_8BIT | (inpsram ? MALLOC_CAP_SPIRAM : MALLOC_CAP_DEFAULT));
+				MALLOC_CAP_8BIT | (inpsram ? MALLOC_CAP_SPIRAM : STACK_CAPS_DEFAULT));
 		if (!stack_) {
 			state_ = State::Idle;
 			return false;
