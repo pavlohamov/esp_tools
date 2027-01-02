@@ -105,7 +105,8 @@ int BaseUI::initialzie_panel() noexcept {
 		if ((rv = esp_lcd_panel_init(panel_))) {
 			continue;
 		}
-		if ((rv = esp_lcd_panel_disp_on_off(panel_, 1))) {
+		rv = esp_lcd_panel_disp_on_off(panel_, 1);
+		if (rv && rv != ESP_ERR_NOT_SUPPORTED) { // RGB panels have no such command
 			continue;
 		}
 		need_init_ = false;
@@ -141,10 +142,12 @@ void BaseUI::run() noexcept {
 		return;
 	}
 
-	const esp_lcd_panel_io_callbacks_t cbs = {
-		.on_color_trans_done = on_flush_ready,
-	};
-	ESP_ERROR_CHECK(esp_lcd_panel_io_register_event_callbacks(panel_io_, &cbs, display_));
+	if (panel_io_) { // RGB panels have none
+		const esp_lcd_panel_io_callbacks_t cbs = {
+			.on_color_trans_done = on_flush_ready,
+		};
+		ESP_ERROR_CHECK(esp_lcd_panel_io_register_event_callbacks(panel_io_, &cbs, display_));
+	}
 	unlock();
 
 	int64_t keepalive_at = now_ms() + keepalive_ms_;
